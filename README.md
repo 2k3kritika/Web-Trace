@@ -111,7 +111,7 @@ Web Trace uses two development servers:
 From the `backend` directory:
 
 ```powershell
-uvicorn main:app --reload
+python -m uvicorn main:app --reload
 ```
 
 The backend will run at:
