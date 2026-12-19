@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+const API_URL = import.meta.env.VITE_API_URL;
+
 function CrawlControls({ onCrawlComplete }) {
   const [url, setUrl] = useState("");
   const [maxDepth, setMaxDepth] = useState(2);
@@ -19,6 +21,11 @@ function CrawlControls({ onCrawlComplete }) {
       return;
     }
 
+    if (!API_URL) {
+      setError("API URL is not configured.");
+      return;
+    }
+
     setLoading(true);
     setError(null);
 
@@ -28,40 +35,43 @@ function CrawlControls({ onCrawlComplete }) {
         .map((keyword) => keyword.trim())
         .filter((keyword) => keyword.length > 0);
 
-      const response = await fetch(
-        "http://127.0.0.1:8000/api/crawls",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            url: url.trim(),
-            max_depth: Number(maxDepth),
-            max_pages: Number(maxPages),
-            strategy: strategy,
-            include_external: includeExternal,
-            keywords:
-              strategy === "BestFirst"
-                ? keywordList
-                : [],
-            verbose: verbose,
-          }),
-        }
-      );
+      const payload = {
+        url: url.trim(),
+        max_depth: Number(maxDepth),
+        max_pages: Number(maxPages),
+        strategy,
+        include_external: includeExternal,
+        keywords: strategy === "BestFirst" ? keywordList : [],
+        verbose,
+      };
+
+      const response = await fetch(`${API_URL}/api/crawls`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
 
       if (!response.ok) {
+        const errorText = await response.text();
+
         throw new Error(
-          `Backend returned ${response.status}`
+          `API Error ${response.status}: ${errorText}`
         );
       }
 
       const crawl = await response.json();
 
+      if (!crawl.id) {
+        throw new Error("Backend did not return a crawl ID.");
+      }
+
       onCrawlComplete(crawl.id);
+
     } catch (err) {
       console.error("Crawl error:", err);
-      setError(err.message);
+      setError(err.message || "Unable to connect to backend.");
     } finally {
       setLoading(false);
     }
@@ -83,9 +93,7 @@ function CrawlControls({ onCrawlComplete }) {
         type="text"
         placeholder="https://example.com"
         value={url}
-        onChange={(event) =>
-          setUrl(event.target.value)
-        }
+        onChange={(event) => setUrl(event.target.value)}
         style={{
           width: "100%",
           padding: "10px",
@@ -107,9 +115,7 @@ function CrawlControls({ onCrawlComplete }) {
           type="number"
           min="0"
           value={maxDepth}
-          onChange={(event) =>
-            setMaxDepth(event.target.value)
-          }
+          onChange={(event) => setMaxDepth(event.target.value)}
           placeholder="Max Depth"
         />
 
@@ -117,23 +123,17 @@ function CrawlControls({ onCrawlComplete }) {
           type="number"
           min="1"
           value={maxPages}
-          onChange={(event) =>
-            setMaxPages(event.target.value)
-          }
+          onChange={(event) => setMaxPages(event.target.value)}
           placeholder="Max Pages"
         />
 
         <select
           value={strategy}
-          onChange={(event) =>
-            setStrategy(event.target.value)
-          }
+          onChange={(event) => setStrategy(event.target.value)}
         >
           <option value="BFS">BFS</option>
           <option value="DFS">DFS</option>
-          <option value="BestFirst">
-            BestFirst
-          </option>
+          <option value="BestFirst">BestFirst</option>
         </select>
       </div>
 
@@ -143,9 +143,7 @@ function CrawlControls({ onCrawlComplete }) {
           type="text"
           placeholder="Keywords (comma separated)"
           value={keywords}
-          onChange={(event) =>
-            setKeywords(event.target.value)
-          }
+          onChange={(event) => setKeywords(event.target.value)}
           style={{
             width: "100%",
             padding: "10px",
@@ -168,11 +166,7 @@ function CrawlControls({ onCrawlComplete }) {
           <input
             type="checkbox"
             checked={includeExternal}
-            onChange={(event) =>
-              setIncludeExternal(
-                event.target.checked
-              )
-            }
+            onChange={(event) => setIncludeExternal(event.target.checked)}
           />{" "}
           Include External Sites
         </label>
@@ -181,9 +175,7 @@ function CrawlControls({ onCrawlComplete }) {
           <input
             type="checkbox"
             checked={verbose}
-            onChange={(event) =>
-              setVerbose(event.target.checked)
-            }
+            onChange={(event) => setVerbose(event.target.checked)}
           />{" "}
           Verbose Mode
         </label>
@@ -195,14 +187,10 @@ function CrawlControls({ onCrawlComplete }) {
         disabled={loading}
         style={{
           padding: "10px 18px",
-          cursor: loading
-            ? "not-allowed"
-            : "pointer",
+          cursor: loading ? "not-allowed" : "pointer",
         }}
       >
-        {loading
-          ? "Starting..."
-          : "Start Crawl"}
+        {loading ? "Starting..." : "Start Crawl"}
       </button>
 
       {error && (
